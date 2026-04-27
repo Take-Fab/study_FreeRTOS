@@ -22,6 +22,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include <queue.h>
 
 /* USER CODE END Includes */
 
@@ -58,6 +59,14 @@ const osThreadAttr_t BlinkTask_attributes = {
   .priority = (osPriority_t) osPriorityNormal,
 };
 /* USER CODE BEGIN PV */
+osThreadId_t UartSendTaskHandle;
+const osThreadAttr_t UartSendTask_attributes = {
+    .name = "UartSend",
+    .stack_size = 128 * 4,
+    .priority = (osPriority_t) osPriorityNormal,
+};
+
+QueueHandle_t xQueue;
 
 /* USER CODE END PV */
 
@@ -69,7 +78,7 @@ void StartDefaultTask(void *argument);
 void StartBlinkTask(void *argument);
 
 /* USER CODE BEGIN PFP */
-
+void StartUartSendTask(void *argument);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -128,6 +137,7 @@ int main(void)
 
   /* USER CODE BEGIN RTOS_QUEUES */
   /* add queues, ... */
+  xQueue = xQueueCreate(10, sizeof (int));
   /* USER CODE END RTOS_QUEUES */
 
   /* Create the thread(s) */
@@ -139,6 +149,7 @@ int main(void)
 
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
+  UartSendTaskHandle = osThreadNew(StartUartSendTask, NULL, &UartSendTask_attributes);
   /* USER CODE END RTOS_THREADS */
 
   /* USER CODE BEGIN RTOS_EVENTS */
@@ -281,6 +292,17 @@ static void MX_GPIO_Init(void)
 }
 
 /* USER CODE BEGIN 4 */
+void StartUartSendTask(void *argument)
+{
+  for (;;) {
+      int state;
+      uint8_t c;
+      if (xQueueReceive(xQueue, &state, portMAX_DELAY) == pdPASS) {
+	  c = '0' + state;
+	  HAL_UART_Transmit(&huart2, &c, 1, HAL_MAX_DELAY);
+      }
+  }
+}
 
 /* USER CODE END 4 */
 
@@ -316,7 +338,11 @@ void StartBlinkTask(void *argument)
   for(;;)
   {
     HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_5);  // Green LED
-    vTaskDelay(500/portTICK_PERIOD_MS);
+    int state = (int)HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_5);
+    xQueueSend(xQueue, &state, portMAX_DELAY);
+
+    // vTaskDelay(500/portTICK_PERIOD_MS);
+    vTaskDelay(pdMS_TO_TICKS(1000));  // To sleep for 1000 ms
   }
   /* USER CODE END StartBlinkTask */
 }
