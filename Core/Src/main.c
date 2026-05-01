@@ -69,8 +69,16 @@ const osThreadAttr_t UartSendTask_attributes = {
     .priority = (osPriority_t) osPriorityNormal,
 };
 
+osThreadId_t ButtonTaskHandle;
+const osThreadAttr_t ButtonTask_attributes = {
+    .name = "Button",
+    .stack_size = 128 * 4,
+    .priority = (osPriority_t) osPriorityNormal,
+};
+
 QueueHandle_t xQueue;
 SemaphoreHandle_t xBinarySemaphore;
+SemaphoreHandle_t xMutex;
 
 /* USER CODE END PV */
 
@@ -83,6 +91,7 @@ void StartBlinkTask(void *argument);
 
 /* USER CODE BEGIN PFP */
 void StartUartSendTask(void *argument);
+void StartButtonTask(void *argument);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -143,6 +152,8 @@ int main(void)
   /* add queues, ... */
   xQueue = xQueueCreate(10, sizeof (int));
   xBinarySemaphore = xSemaphoreCreateBinary();
+  xMutex = xSemaphoreCreateMutex();
+
   /* USER CODE END RTOS_QUEUES */
 
   /* Create the thread(s) */
@@ -155,6 +166,8 @@ int main(void)
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
   UartSendTaskHandle = osThreadNew(StartUartSendTask, NULL, &UartSendTask_attributes);
+
+  ButtonTaskHandle = osThreadNew(StartButtonTask, NULL, &ButtonTask_attributes);
   /* USER CODE END RTOS_THREADS */
 
   /* USER CODE BEGIN RTOS_EVENTS */
@@ -313,6 +326,21 @@ void StartUartSendTask(void *argument)
   }
 }
 
+int led_count = 0;
+void StartButtonTask(void *argument)
+{
+  for (;;) {
+      if (xSemaphoreTake(xBinarySemaphore, pdMS_TO_TICKS(portMAX_DELAY)) == pdTRUE) {
+	if (xSemaphoreTake(xMutex, portMAX_DELAY) == pdTRUE) {
+	    led_count = 5;
+
+	    xSemaphoreGive(xMutex);
+	}
+      }
+  }
+}
+
+
 /* USER CODE END 4 */
 
 /* USER CODE BEGIN Header_StartDefaultTask */
@@ -346,15 +374,13 @@ void StartBlinkTask(void *argument)
   /* Infinite loop */
   for(;;)
   {
-    static int count = 0;
-
     //! @note This can receive the semaphore, but this task is stopped until it unexpectedly
-    if (xSemaphoreTake(xBinarySemaphore, pdMS_TO_TICKS(1)) == pdTRUE) {
-      count = 5;
-    }
+    if (led_count > 0) {
+      if (xSemaphoreTake(xMutex, portMAX_DELAY) == pdTRUE) {
+	  --led_count;
 
-    if (count > 0) {
-      --count;
+	  xSemaphoreGive(xMutex);
+      }
       HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_SET);  // Green LED ON
     } else {
       HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_5);  // Green LED OFF
