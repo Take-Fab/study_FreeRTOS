@@ -23,6 +23,9 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include <queue.h>
+#include <semphr.h>
+
+#include "app_objects.h"
 
 /* USER CODE END Includes */
 
@@ -67,6 +70,7 @@ const osThreadAttr_t UartSendTask_attributes = {
 };
 
 QueueHandle_t xQueue;
+SemaphoreHandle_t xBinarySemaphore;
 
 /* USER CODE END PV */
 
@@ -138,6 +142,7 @@ int main(void)
   /* USER CODE BEGIN RTOS_QUEUES */
   /* add queues, ... */
   xQueue = xQueueCreate(10, sizeof (int));
+  xBinarySemaphore = xSemaphoreCreateBinary();
   /* USER CODE END RTOS_QUEUES */
 
   /* Create the thread(s) */
@@ -341,12 +346,25 @@ void StartBlinkTask(void *argument)
   /* Infinite loop */
   for(;;)
   {
-    HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_5);  // Green LED
+    static int count = 0;
+
+    //! @note This can receive the semaphore, but this task is stopped until it unexpectedly
+    if (xSemaphoreTake(xBinarySemaphore, pdMS_TO_TICKS(1)) == pdTRUE) {
+      count = 5;
+    }
+
+    if (count > 0) {
+      --count;
+      HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_SET);  // Green LED ON
+    } else {
+      HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_5);  // Green LED OFF
+    }
+
     int state = (int)HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_5);
     xQueueSend(xQueue, &state, portMAX_DELAY);
 
     // vTaskDelay(500/portTICK_PERIOD_MS);
-    vTaskDelay(pdMS_TO_TICKS(1000));  // To sleep for 1000 ms
+    vTaskDelay(pdMS_TO_TICKS(1000 - 1));  // To sleep for 1000 ms. 1ms is for semaphore take timeout
   }
   /* USER CODE END StartBlinkTask */
 }
